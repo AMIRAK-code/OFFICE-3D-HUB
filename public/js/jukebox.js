@@ -85,24 +85,25 @@ function makeNoise(ctx) {
   return buf;
 }
 
-function startEngine(trackIdx, posSec) {
-  const audio = getAudio();
-  if (!audio || audio.ctx.state !== 'running') return null;
-  const { ctx, master } = audio;
+/**
+ * Build the lo-fi "band" for one track on any AudioContext — the live one, or an
+ * OfflineAudioContext when rendering a soundtrack. Call playStep(step, time) per 16th note.
+ */
+export function createLofi(ctx, destination, trackIdx, { level = 0.9, fadeIn = 0.4 } = {}) {
   const tr = TRACKS[trackIdx];
   const stepDur = 60 / tr.bpm / 4; // 16th note
   const noiseBuf = makeNoise(ctx);
 
-  // Signal chain: everything -> warm lowpass -> bus (volume) -> master
+  // Signal chain: everything -> warm lowpass -> bus (volume) -> destination
   const bus = ctx.createGain();
   bus.gain.value = 0;
-  bus.gain.setTargetAtTime(volume * 0.9, ctx.currentTime, 0.4); // gentle fade-in
+  bus.gain.setTargetAtTime(level, ctx.currentTime, fadeIn); // gentle fade-in
   const warm = ctx.createBiquadFilter();
   warm.type = 'lowpass';
   warm.frequency.value = 3600;
   warm.Q.value = 0.4;
   warm.connect(bus);
-  bus.connect(master);
+  bus.connect(destination);
   const analyser = ctx.createAnalyser();
   analyser.fftSize = 64;
   bus.connect(analyser);
@@ -232,6 +233,22 @@ function startEngine(trackIdx, posSec) {
     }
   };
 
+  return {
+    stepDur, bus, analyser, playStep,
+    stopSources(at = ctx.currentTime) {
+      hiss.stop(at);
+      lfo.stop(at);
+    },
+  };
+}
+
+function startEngine(trackIdx, posSec) {
+  const audio = getAudio();
+  if (!audio || audio.ctx.state !== 'running') return null;
+  const { ctx, master } = audio;
+  const band = createLofi(ctx, master, trackIdx, { level: volume * 0.9 });
+  const { stepDur, bus, analyser, playStep } = band;
+
   // Scheduler: keep ~2s of audio queued ahead. Song-time s plays at audio time origin + s.
   const origin = ctx.currentTime - posSec;
   let nextStep = Math.ceil(posSec / stepDur);
@@ -255,8 +272,7 @@ function startEngine(trackIdx, posSec) {
       bus.gain.setTargetAtTime(0, ctx.currentTime, 0.08);
       setTimeout(() => {
         try {
-          hiss.stop();
-          lfo.stop();
+          band.stopSources();
         } catch {
           /* already stopped */
         }
