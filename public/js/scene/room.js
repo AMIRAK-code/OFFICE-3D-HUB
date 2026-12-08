@@ -1170,9 +1170,9 @@ function buildJukebox(open) {
   // Screen with the track name and an equalizer
   const tex = T.canvasTexture(320, 240);
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.75), glow({ map: tex }));
-  screen.position.set(0, 1.28, 0.405);
+  screen.position.set(0, 1.28, 0.42);
   inner.add(screen);
-  mesh(rbox(1.1, 0.85, 0.05, 0.03), trim, inner, 0, 1.28, 0.385).castShadow = false;
+  mesh(rbox(1.1, 0.85, 0.05, 0.03), trim, inner, 0, 1.28, 0.385).castShadow = false; // frame behind the screen
   // Speaker grille & coin slot
   const grille = mesh(new THREE.CircleGeometry(0.3, 28), std('#ffffff', { map: T.grilleTexture(), roughness: 0.8 }), inner, 0, 0.5, 0.405);
   grille.castShadow = false;
