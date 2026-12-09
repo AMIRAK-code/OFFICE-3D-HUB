@@ -222,7 +222,6 @@ export function openGames({ gameId, focus } = {}) {
 const GRACE = 20e3;
 export function initGames() {
   const offlineSince = new Map();
-  const startedAt = Date.now();
   const tried = new Set();
   on('presence', ({ id, online }) => {
     if (!id) return;
@@ -236,7 +235,9 @@ export function initGames() {
     for (const g of store.list('games')) {
       for (const who of g.players) {
         if (who === me || g.gone.includes(who) || store.online.has(who)) continue;
-        if (now - (offlineSince.get(who) ?? startedAt) < GRACE) continue;
+        // Start the clock when we first notice them missing (presence can lag behind a new table).
+        if (!offlineSince.has(who)) offlineSince.set(who, now);
+        if (now - offlineSince.get(who) < GRACE) continue;
         // The opponent ends a game; anyone may clear a deserted open table.
         const key = `${g.id}:${who}:${g.status}`;
         if (tried.has(key) || !(g.status === 'waiting' || g.players.includes(me))) continue;
