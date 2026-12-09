@@ -1,20 +1,20 @@
 {
   "name": "office-board",
   "version": "1.0.0",
-  "description": "Interactive 3D office dashboard with live cursors, sticker wall, recommendations, giveaways, birthdays and mini games.",
-  "main": "server/index.js",
+  "description": "Interactive 3D office dashboard with live cursors, sticker wall, recommendations, giveaways, birthdays and mini games. Runs on Vercel + Supabase.",
   "type": "module",
   "private": true,
   "scripts": {
-    "start": "node server/index.js",
-    "dev": "node --watch server/index.js"
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/build.mjs && node scripts/dev.mjs",
+    "test": "node --test \"test/*.test.js\"",
+    "import-data": "node scripts/import-data.mjs"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
-    "express": "^5.2.1",
-    "socket.io": "^4.8.4",
+    "@supabase/supabase-js": "^2.120.0",
     "three": "^0.186.1"
   }
 }

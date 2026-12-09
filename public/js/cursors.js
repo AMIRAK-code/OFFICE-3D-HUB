@@ -94,9 +94,9 @@ export function initCursors() {
   });
 
   onFrame((dt) => {
-    // Send my own cursor ~20×/s
+    // Send my own cursor ~7×/s (everyone else smooths it out); Realtime messages are metered.
     const now = performance.now();
-    if (pending && now - lastAt > 50) {
+    if (pending && now - lastAt > 140) {
       const hit = raycastAt(pending.x, pending.y)[0];
       const p = hit ? [+hit.point.x.toFixed(2), +hit.point.y.toFixed(2), +hit.point.z.toFixed(2)] : null;
       if (String(p) !== String(lastSent)) {
