@@ -158,3 +158,26 @@ test('snapshot: own mail only, stale tables tidied, lastSeen refreshed', async (
   assert.ok(snap.cols.users.every((u) => u.key === undefined));
   assert.ok((await repo.get('users', c.id)).lastSeen >= c.lastSeen);
 });
+
+test('tech finds need a link; app requests track status for author and admins only', async () => {
+  const { office, repo, login, act } = await setup();
+  const amir = await login('Amir', 'Akbari');
+  const sara = await login('Sara', 'Bianchi');
+  const luca = await login('Luca', 'Verdi');
+  await assert.rejects(act(sara, 'tech.add', { title: 'Cool tool' }), UserError);
+  const { id: techId } = await act(sara, 'tech.add', { title: 'Cool tool', url: 'example.com/tool', kind: 'devtools' });
+  await act(luca, 'tech.like', { id: techId });
+  assert.equal((await repo.get('tech', techId)).likes.length, 1);
+
+  await assert.rejects(act(sara, 'apps.add', { kind: 'issue', title: 'Login breaks' }), UserError, 'issues name the app');
+  const { id } = await act(sara, 'apps.add', { kind: 'issue', app: 'Timesheet', title: 'Login breaks' });
+  await act(luca, 'apps.like', { id });
+  await act(luca, 'apps.comment', { id, text: 'Same here' });
+  await assert.rejects(act(luca, 'apps.status', { id, status: 'done' }), UserError);
+  await act(amir, 'apps.status', { id, status: 'progress' });
+  const it = await repo.get('apps', id);
+  assert.equal(it.status, 'progress');
+  assert.equal(it.likes.length, 1);
+  assert.equal(it.comments.length, 1);
+  assert.ok((await office.snapshot(repo, await repo.get('users', luca.id))).cols.apps.length === 1);
+});

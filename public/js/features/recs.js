@@ -7,10 +7,22 @@ import { sfx } from '../audio.js';
 
 const PLATFORMS = ['Netflix', 'Prime Video', 'Disney+', 'Apple TV+', 'Max', 'NOW', 'RaiPlay', 'Paramount+', 'YouTube', 'Cinema', 'Other'];
 const PLACE_KINDS = { restaurant: '🍽️ Restaurant', cafe: '☕ Café', shop: '🛍️ Shop', bar: '🍸 Bar', other: '✨ Other' };
+const TECH_KINDS = { ai: '🤖 AI', devtools: '🛠️ Dev tools', gadget: '🔌 Gadget', app: '📱 App', article: '📰 Article', other: '✨ Other' };
+const APP_STATUS = { open: '🟡 Open', planned: '🗓️ Planned', progress: '🔧 In progress', done: '✅ Done', declined: '⛔ Declined' };
 const GENRES =['Pop', 'Rock', 'Hip-hop', 'Electronic', 'Jazz', 'Classical', 'Indie', 'R&B', 'Lo-fi / Focus', 'Italian', 'Other'];
 
 // One entry per kind of recommendation.
 const KINDS = {
+  tech: {
+    add: '＋ Share a tech find', thanks: 'Shared! Thanks for the find 💡', icon: '💡',
+    placeholder: 'e.g. A new AI tool for meeting notes', notePlaceholder: 'What is it and why is it cool?', action: '🔗 Open',
+    empty: ['💡', 'No tech finds yet', 'Found a cool tool, gadget or article? Share the link!'],
+  },
+  apps: {
+    add: '＋ Request an app or report an issue', thanks: 'Got it! Your request is on the list 🧩', icon: '🧩',
+    placeholder: 'e.g. A room booking app', notePlaceholder: 'Describe it: what should it do, or what goes wrong and when?', action: '🔗 Link',
+    empty: ['🧩', 'No app requests yet', 'Need an app, or something broken in one? Tell us here.'],
+  },
   podcasts: {
     tab: '🎙️ Podcasts', add: '＋ Recommend a podcast', thanks: 'On air! Thanks for the recommendation 📻', icon: '📻',
     placeholder: 'e.g. Huberman Lab', notePlaceholder: 'Why should we listen? Favourite episode?', action: '▶ Listen',
@@ -43,6 +55,8 @@ const PANELS = {
   radio: { cols: ['podcasts', 'music'], title: 'Office Radio', subtitle: 'Podcasts & music picks from your colleagues', icon: '📻', accent: '#ff7a2f', focus: 'radio' },
   tv: { cols: ['shows'], title: 'Movie & Series TV', subtitle: 'What should we watch next?', icon: '📺', accent: '#228be6', focus: 'tv' },
   places: { cols: ['places'], title: 'Top Places', subtitle: 'Cool spots in the city, picked by the team', icon: '📍', accent: '#1c7ed6', focus: 'places' },
+  tech: { cols: ['tech'], title: 'Tech Finds', subtitle: 'Cool tools, gadgets and reads found by the team', icon: '💡', accent: '#0b7285', focus: null },
+  apps: { cols: ['apps'], title: 'App Requests', subtitle: 'Ask for a new app, or report a problem with one', icon: '🧩', accent: '#5f3dc4', focus: null },
   books: { cols: ['books'], title: 'Book Club', subtitle: 'Good reads recommended by the team', icon: '📚', accent: '#d9480f', focus: 'books' },
 };
 
@@ -63,7 +77,7 @@ function composer(col) {
   const url = h('input', { class: 'input', type: 'text', inputmode: 'url', autocomplete: 'url', maxlength: '500', placeholder: 'Paste a link (optional)' });
   const note = h('textarea', { class: 'input', rows: '2', maxlength: '400', placeholder: k.notePlaceholder });
   const extra = {};
-  const fields = [field(col === 'music' ? 'Song or album' : 'Title', title)];
+  const fields = [field(col === 'music' ? 'Song or album' : col === 'apps' ? 'Short summary' : 'Title', title)];
   if (col === 'podcasts') {
     extra.host = h('input', { class: 'input', maxlength: '80', placeholder: 'Host or network (optional)' });
     fields.push(field('Host / show', extra.host));
@@ -88,13 +102,31 @@ function composer(col) {
         field('Your rating', starInput(0, (v) => { data.rating = v; }))),
       field('Google Maps link or address', extra.map, 'Tip: in Google Maps tap Share → Copy link'),
     );
+  } else if (col === 'tech') {
+    data.kind = 'ai';
+    url.required = true;
+    url.placeholder = 'Paste the link';
+    extra.kind = h('select', { class: 'input', onChange: (e) => { data.kind = e.target.value; } }, ...Object.entries(TECH_KINDS).map(([v, label]) => h('option', { value: v }, label)));
+    fields.push(field('Category', extra.kind));
+  } else if (col === 'apps') {
+    data.kind = 'idea';
+    extra.app = h('input', { class: 'input', maxlength: '60', placeholder: 'Which app? (needed for issues)' });
+    note.rows = 3;
+    note.maxLength = 1000;
+    url.placeholder = 'Link to the app or a screenshot (optional)';
+    fields.unshift(field('What is it?', segmented([['idea', '🧩 New app idea'], ['issue', '🐞 Issue with an app']], data.kind, (v) => {
+      data.kind = v;
+      extra.app.required = v === 'issue';
+      title.placeholder = v === 'issue' ? 'e.g. Login fails on mobile' : 'e.g. A room booking app';
+    })));
+    fields.push(field('App name', extra.app));
   } else if (col === 'books') {
     extra.author = h('input', { class: 'input', maxlength: '80', placeholder: 'Author' });
     fields.push(h('div', { class: 'row gap wrap' }, field('Author', extra.author), field('Your rating', starInput(0, (v) => { data.rating = v; }))));
   }
   if (col !== 'places') fields.push(field('Link', url));
   fields.push(field('Your note', note));
-  const submit = h('button', { class: 'btn', type: 'submit' }, 'Recommend');
+  const submit = h('button', { class: 'btn', type: 'submit' }, col === 'apps' ? 'Send request' : col === 'tech' ? 'Share' : 'Recommend');
   const form = h('form', { class: 'composer-form' }, ...fields, h('div', { class: 'row end' }, submit));
   const details = h('details', { class: 'composer' }, h('summary', {}, k.add), form);
   form.addEventListener('submit', (e) => {
@@ -106,8 +138,11 @@ function composer(col) {
       if (col === 'shows') Object.assign(payload, { kind: data.kind, rating: data.rating, platform: extra.platform.value });
       if (col === 'books') Object.assign(payload, { author: extra.author.value, rating: data.rating });
       if (col === 'places') Object.assign(payload, { kind: data.kind, rating: data.rating, map: extra.map.value });
+      if (col === 'tech') payload.kind = data.kind;
+      if (col === 'apps') Object.assign(payload, { kind: data.kind, app: extra.app.value });
       await act(`${col}.add`, payload);
       form.reset();
+      if (col === 'tech') data.kind = extra.kind.value;
       details.open = false;
       sfx.pop();
       if (col === 'books') room.bookshelf.wiggle();
@@ -126,8 +161,18 @@ function metaFor(col, it) {
   if (col === 'shows') return [h('span', { class: `chip ${it.kind}` }, it.kind === 'series' ? '📺 Series' : '🎬 Movie'), it.platform ? h('span', { class: 'chip' }, it.platform) : null, it.rating ? stars(it.rating) : null];
   if (col === 'places') return [h('span', { class: 'chip' }, PLACE_KINDS[it.kind] || PLACE_KINDS.other), it.address ? h('span', { class: 'chip' }, `📍 ${it.address}`) : null, it.rating ? stars(it.rating) : null];
   if (col === 'music') return [it.artist ? h('span', { class: 'chip' }, `🎤 ${it.artist}`) : null, it.genre ? h('span', { class: 'chip' }, it.genre) : null];
+  if (col === 'tech') return [h('span', { class: 'chip' }, TECH_KINDS[it.kind] || TECH_KINDS.other), hostOf(it.url)];
+  if (col === 'apps') return [h('span', { class: `chip status-${it.status}` }, APP_STATUS[it.status] || APP_STATUS.open), h('span', { class: 'chip' }, it.kind === 'issue' ? '🐞 Issue' : '🧩 New app'), it.app ? h('span', { class: 'chip' }, `📱 ${it.app}`) : null];
   if (col === 'books') return [it.author ? h('span', { class: 'chip' }, `✍️ ${it.author}`) : null, it.rating ? stars(it.rating) : null];
   return [it.host ? h('span', { class: 'chip' }, `🎙️ ${it.host}`) : null];
+}
+
+function hostOf(url) {
+  try {
+    return h('span', { class: 'chip' }, new URL(url).hostname.replace(/^www\./, ''));
+  } catch {
+    return null;
+  }
 }
 
 /** Per-panel UI state that survives re-renders: open threads, drafts, focused input. */
@@ -197,12 +242,12 @@ function card(col, it, state) {
       h('button', {
         class: `like${liked ? ' on' : ''}`,
         'aria-pressed': String(liked),
-        title: liked ? 'Unlike' : 'Like',
+        title: col === 'apps' ? (liked ? 'Remove my vote' : 'I need this too') : liked ? 'Unlike' : 'Like',
         onClick: () => {
           sfx.pop();
           act(`${col}.like`, { id: it.id }).catch(toastError);
         },
-      }, h('span', {}, liked ? '❤️' : '🤍'), h('b', {}, String(it.likes.length)))),
+      }, h('span', {}, col === 'apps' ? '👍' : liked ? '❤️' : '🤍'), h('b', {}, String(it.likes.length)))),
     it.note ? h('p', { class: 'rec-note' }, it.note) : null,
     h('footer', { class: 'card-foot' },
       avatarEl(by, 22),
@@ -220,6 +265,11 @@ function card(col, it, state) {
           state.redraw();
         },
       }, `💬 ${nComments || 'Comment'}`),
+      col === 'apps' && (mine || store.me.admin) ? h('select', {
+        class: 'input input-sm status-select',
+        'aria-label': 'Status',
+        onChange: (e) => act('apps.status', { id: it.id, status: e.target.value }).catch(toastError),
+      }, ...Object.entries(APP_STATUS).map(([v, label]) => h('option', { value: v, selected: v === it.status }, label))) : null,
       it.url ? h('a', { class: 'btn btn-sm btn-ghost', href: it.url, target: '_blank', rel: 'noopener noreferrer' }, k.action) : null,
       mine ? h('button', {
         class: 'icon-btn-sm',
@@ -242,6 +292,8 @@ function section(col, panel) {
   const controls = h('div', { class: 'list-controls' },
     segmented([['top', '🔥 Popular'], ['new', '🆕 Newest']], sort, (v) => { sort = v; draw(); }),
     col === 'shows' ? segmented([['all', 'All'], ['movie', 'Movies'], ['series', 'Series']], filter, (v) => { filter = v; draw(); }) : null,
+    col === 'tech' ? segmented([['all', 'All'], ['ai', '🤖'], ['devtools', '🛠️'], ['gadget', '🔌'], ['app', '📱'], ['article', '📰']], filter, (v) => { filter = v; draw(); }) : null,
+    col === 'apps' ? segmented([['all', 'All'], ['idea', '🧩 Ideas'], ['issue', '🐞 Issues'], ['active', 'Not done']], filter, (v) => { filter = v; draw(); }) : null,
     col === 'places' ? segmented([['all', 'All'], ['restaurant', '🍽️'], ['cafe', '☕'], ['shop', '🛍️'], ['bar', '🍸']], filter, (v) => { filter = v; draw(); }) : null,
     search);
   search.addEventListener('input', () => draw());
@@ -250,8 +302,8 @@ function section(col, panel) {
   function draw() {
     const q = search.value.trim().toLowerCase();
     const items = store.list(col)
-      .filter((it) => filter === 'all' || it.kind === filter)
-      .filter((it) => !q || [it.title, it.host, it.artist, it.author, it.genre, it.platform, it.address, it.note].join(' ').toLowerCase().includes(q))
+      .filter((it) => filter === 'all' || it.kind === filter || (filter === 'active' && !['done', 'declined'].includes(it.status)))
+      .filter((it) => !q || [it.title, it.app, it.host, it.artist, it.author, it.genre, it.platform, it.address, it.note].join(' ').toLowerCase().includes(q))
       .sort((a, b) => (sort === 'top' ? b.likes.length - a.likes.length || b.at - a.at : b.at - a.at));
     const keep = state.focused; // removing a focused input may fire blur and clear it
     list.replaceChildren(...(items.length ? items.map((it) => card(col, it, state)) : [q || filter !== 'all' ? emptyState('🔍', 'No matches', 'Try another search or filter.') : emptyState(...KINDS[col].empty)]));
@@ -282,7 +334,7 @@ export function openRecs(key) {
     room.tv.turnOn();
     sfx.tvOn();
   } else {
-    room.bookshelf.wiggle();
+    if (key === 'books' || key === 'places') room.bookshelf.wiggle();
     sfx.pop();
   }
   openPanel({

@@ -164,6 +164,12 @@ select.input { appearance: none; background: #fff url("data:image/svg+xml,%3Csvg
 .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font: 600 12px var(--font-display); background: rgba(42, 33, 64, 0.07); color: var(--ink-2); white-space: nowrap; }
 .chip.ok { background: #d3f9d8; color: var(--ok); }
 .chip.warn { background: #fff3bf; color: #a35f00; }
+.chip.status-open { background: #fff3bf; color: #a35f00; }
+.chip.status-planned { background: #e7f5ff; color: #1864ab; }
+.chip.status-progress { background: #f3f0ff; color: #5f3dc4; }
+.chip.status-done { background: #d3f9d8; color: #2b8a3e; }
+.chip.status-declined { background: #f1f3f5; color: #868e96; }
+.status-select { width: auto; padding-right: 24px; }
 .chip.muted { color: var(--muted); }
 .chip.hot { background: #ffdeeb; color: #c2255c; }
 .chip.movie { background: #e7f5ff; color: #1864ab; }

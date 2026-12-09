@@ -23,6 +23,8 @@ const PANELS = {
   tv: () => openRecs('tv'),
   books: () => openRecs('books'),
   places: () => openRecs('places'),
+  tech: () => openRecs('tech'),
+  apps: () => openRecs('apps'),
   basket: openBasket,
   birthdays: openBirthdays,
   requests: (o) => openRequests(o),
@@ -66,6 +68,8 @@ function wireScene() {
     setBadge('tv', store.cols.shows.size);
     setBadge('books', store.cols.books.size);
     setBadge('places', store.cols.places.size);
+    const openApps = store.list('apps').filter((a) => !['done', 'declined'].includes(a.status)).length;
+    setDockBadge('apps', openApps);
     room.bookshelf.setCount(store.cols.books.size);
   };
   const games = () => {
@@ -81,6 +85,8 @@ function wireScene() {
   on('col:music', recs);
   on('col:books', recs);
   on('col:places', recs);
+  on('col:tech', recs);
+  on('col:apps', recs);
   on('col:games', games);
   on('presence', monitor);
   on('col:users', monitor);

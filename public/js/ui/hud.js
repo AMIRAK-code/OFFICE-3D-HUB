@@ -11,6 +11,8 @@ const DOCK = [
   ['tv', '📺', 'Watchlist', '#228be6'],
   ['books', '📚', 'Books', '#d9480f'],
   ['places', '📍', 'Places', '#1c7ed6'],
+  ['tech', '💡', 'Tech Finds', '#0b7285'],
+  ['apps', '🧩', 'App Requests', '#5f3dc4'],
   ['basket', '🧺', 'Giveaways', '#0f8a4a'],
   ['birthdays', '🎂', 'Birthdays', '#f03e83'],
   ['requests', '📌', 'Requests', '#f59f00'],

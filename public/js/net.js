@@ -76,7 +76,7 @@ export function emit(evt, data) {
 }
 
 // ---------- store ----------
-const COLS = ['users', 'stickers', 'wall', 'requests', 'podcasts', 'music', 'shows', 'books', 'places', 'giveaways', 'games', 'mail'];
+const COLS = ['users', 'stickers', 'wall', 'requests', 'podcasts', 'music', 'shows', 'books', 'places', 'tech', 'apps', 'giveaways', 'games', 'mail'];
 
 export const store = {
   me: null,

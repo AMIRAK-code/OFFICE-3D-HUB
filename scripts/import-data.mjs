@@ -16,7 +16,7 @@ if (!token) {
   process.exit(1);
 }
 const db = JSON.parse(fs.readFileSync(path.join(dir, 'db.json'), 'utf8'));
-const COLS = ['users', 'stickers', 'wall', 'requests', 'podcasts', 'music', 'shows', 'books', 'places', 'giveaways', 'mail'];
+const COLS = ['users', 'stickers', 'wall', 'requests', 'podcasts', 'music', 'shows', 'books', 'places', 'tech', 'apps', 'giveaways', 'mail'];
 const MIME = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
 
 async function post(body) {

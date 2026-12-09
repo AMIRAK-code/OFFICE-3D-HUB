@@ -13,7 +13,9 @@ const NOTE_COLORS = ['#ffe66d', '#ffd6a5', '#caffbf', '#9bf6ff', '#ffc6ff', '#fd
 const ANON_COLORS = ['#d0bfff', '#b8c0ff', '#c8d6e5'];
 const MEMO_COLORS = ['#ffe66d', '#ffd6a5', '#caffbf', '#9bf6ff', '#ffc6ff', '#ffadad', '#e9ecef'];
 const MAX_WALL_ITEMS = 600;
-const REC_COLS = ['podcasts', 'music', 'shows', 'books', 'places'];
+const REC_COLS = ['podcasts', 'music', 'shows', 'books', 'places', 'tech', 'apps'];
+const TECH_KINDS = ['ai', 'devtools', 'gadget', 'app', 'article', 'other'];
+const APP_STATUSES = ['open', 'planned', 'progress', 'done', 'declined'];
 const PLACE_KINDS = ['restaurant', 'cafe', 'shop', 'bar', 'other'];
 const LOOKS_LIKE_URL = /^(https?:\/\/|www\.|maps\.app\.goo\.gl|goo\.gl\/|(?:[\w-]+\.)?google\.[a-z.]+\/maps)/i;
 const MAX_COMMENTS = 300;
@@ -362,6 +364,44 @@ export function createOffice({ admins = 'Amir Akbari' } = {}) {
       await c.save('places', item);
       await c.toastOthers({ icon: '📍', text: `${c.me.firstName} shared a place: “${item.title}”` });
       return { id: item.id };
+    },
+
+    // ---------- tech finds & app requests ----------
+    async 'tech.add'(c, p) {
+      const url = link(p.url);
+      if (!url) throw new UserError('Add the link to your find');
+      const item = { id: newId(), title: str(p.title, 120, true, 'Title'), kind: oneOf(p.kind, TECH_KINDS, 'other'), url, note: text(p.note, 400), by: c.me.id, likes: [], comments: [], at: c.now };
+      await c.save('tech', item);
+      await c.toastOthers({ icon: '💡', text: `${c.me.firstName} shared a tech find: “${item.title}”` });
+      return { id: item.id };
+    },
+    async 'apps.add'(c, p) {
+      const kind = oneOf(p.kind, ['idea', 'issue'], 'idea');
+      const item = {
+        id: newId(),
+        kind,
+        title: str(p.title, 120, true, kind === 'issue' ? 'What is wrong' : 'App idea'),
+        app: str(p.app, 60, kind === 'issue', 'App name'),
+        note: text(p.note, 1000),
+        url: link(p.url),
+        status: 'open',
+        by: c.me.id,
+        likes: [],
+        comments: [],
+        at: c.now,
+      };
+      await c.save('apps', item);
+      await c.toastOthers({ icon: kind === 'issue' ? '🐞' : '🧩', text: kind === 'issue' ? `${c.me.firstName} reported an issue with ${item.app}` : `${c.me.firstName} requested an app: “${item.title}”` });
+      return { id: item.id };
+    },
+    async 'apps.status'(c, { id, status }) {
+      const it = await c.find('apps', id);
+      if (!isAdmin(c.me) && it.by !== c.me.id) throw new UserError('Only the author or an admin can change the status');
+      const next = oneOf(status, APP_STATUSES, it.status);
+      if (next === it.status) return;
+      it.status = next;
+      await c.save('apps', it);
+      if (it.by !== c.me.id) await c.toastTo(it.by, { icon: '🧩', text: `“${it.title}” is now ${next === 'progress' ? 'in progress' : next}` });
     },
 
     // ---------- Too Good To Go basket ----------
