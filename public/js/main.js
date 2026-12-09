@@ -13,12 +13,10 @@ import { openRecs, tvSlides } from './features/recs.js';
 import { openBasket } from './features/basket.js';
 import { openBirthdays, initBirthdays, blowCandles } from './features/birthdays.js';
 import { openRequests } from './features/requests.js';
-import { openGames, joinGame } from './features/games.js';
+import { openGames, joinGame, initGames } from './features/games.js';
 import { toggleTray, initStickers } from './features/stickers.js';
 import { openMail, openSendSticker, initMail } from './features/mail.js';
 import { openWall, closeWall } from './features/wallview.js';
-import { openJukebox } from './features/jukebox-ui.js';
-import * as jb from './jukebox.js';
 
 const PANELS = {
   radio: () => openRecs('radio'),
@@ -29,8 +27,6 @@ const PANELS = {
   birthdays: openBirthdays,
   requests: (o) => openRequests(o),
   games: (o) => openGames(o),
-  darts: (o) => openGames({ ...o, focus: 'darts' }),
-  jukebox: openJukebox,
   people: openPeople,
   mail: openMail,
 };
@@ -90,13 +86,6 @@ function wireScene() {
   on('col:users', monitor);
   setInterval(monitor, 30e3);
   room.tv.setSlides(tvSlides);
-  const jukeboxInfo = () => {
-    const j = store.jukebox;
-    if (j) room.jukebox.setInfo({ name: jb.TRACKS[j.track].name, playing: j.playing, bpm: jb.TRACKS[j.track].bpm });
-  };
-  room.jukebox.setLevelFn(jb.level);
-  on('jukebox', jukeboxInfo);
-  jukeboxInfo();
 }
 
 function wireEvents() {
@@ -118,8 +107,8 @@ function wireEvents() {
     const action = t.action?.act === 'game.join' ? { label: t.action.label, onClick: () => joinGame(t.action.payload.id) } : undefined;
     toast(t.text, { icon: t.icon, sticky: !!t.sticky, duration: 6000, action });
   });
-  on('unauthorized', () => {
-    auth.clear();
+  on('unauthorized', async () => {
+    await auth.clear();
     location.reload();
   });
 }
@@ -142,12 +131,10 @@ async function boot() {
   let user = null;
   let welcome = null;
   let returning = true;
-  if (auth.token) {
-    try {
-      user = (await api.me()).user;
-    } catch {
-      auth.clear();
-    }
+  try {
+    user = (await api.me()).user;
+  } catch (err) {
+    if (err.status === 401) await auth.clear();
   }
   if (!user) {
     setAttract(true);
@@ -165,20 +152,14 @@ async function boot() {
   initStickers();
   initMail();
   initBirthdays();
-  jb.initJukebox();
+  initGames();
   wireScene();
   wireEvents();
   on('ready', () => {
     if (welcome?.birthday) act('profile.update', { birthday: welcome.birthday }).catch(() => {});
     toast(returning ? `Welcome back, ${store.me.firstName}! 👋` : `Welcome to the office, ${store.me.firstName}! Drag a sticker onto the wall to say hi 🎨`, { icon: '🏢', duration: 6000 });
-    // The jukebox always starts muted for you; offer a one-click way to listen.
-    setTimeout(() => {
-      if (store.jukebox?.playing && !jb.isListening()) {
-        toast('Lo-fi is playing on the jukebox — you’re muted', { icon: '🎧', duration: 9000, action: { label: 'Listen', onClick: () => jb.setListening(true) } });
-      }
-    }, 3500);
   });
-  connect();
+  connect(user);
 }
 
 boot().catch((err) => {

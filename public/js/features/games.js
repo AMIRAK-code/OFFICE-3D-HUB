@@ -1,25 +1,20 @@
-// Game arcade: lobby, invites and the three two-player mini games.
-import { store, act } from '../net.js';
+// Game arcade: lobby, invites and the two-player mini games.
+import { store, act, on } from '../net.js';
 import { h, avatarEl, fullName } from '../util.js';
 import { openPanel, currentPanel, emptyState, busy, toast, toastError, openPopover, menuItem } from '../ui/kit.js';
 import { room } from '../scene/room.js';
 import { sfx } from '../audio.js';
 import { focusOn } from '../scene/core.js';
-import { dartsView, throwDart } from './darts.js';
 
 export const KINDS = {
   ttt: { name: 'Tic-Tac-Toe', icon: '❌⭕', desc: 'Three in a row wins' },
   c4: { name: 'Connect Four', icon: '🔴🟡', desc: 'Drop discs, connect four' },
-  rps: { name: 'Rock Paper Scissors', icon: '✊✌️', desc: 'Best of three rounds' },
-  darts: { name: 'Darts', icon: '🎯', desc: '3 rounds, highest score wins' },
 };
-const RPS = { rock: '✊', paper: '✋', scissors: '✌️' };
 const DISC = ['#fa5252', '#fcc419'];
 const MARK = ['✕', '◯'];
 
 let viewing = null;
 let redraw = null;
-const myPicks = new Map();
 
 const isActiveFor = (g, id) => g.players.includes(id) && !g.gone.includes(id);
 
@@ -96,11 +91,6 @@ function statusLine(g, meIdx) {
     if (s.forfeit) return `${name(s.winner)} win${s.winner === meIdx ? '' : 's'} — opponent left the table`;
     return s.winner === meIdx ? 'You win! 🏆' : `${name(s.winner)} wins! 🎉`;
   }
-  if (g.kind === 'rps') {
-    if (meIdx < 0) return 'Players are choosing…';
-    if (s.picked[meIdx]) return s.picked[1 - meIdx] ? 'Revealing…' : `Waiting for ${name(1 - meIdx)}…`;
-    return s.picked[1 - meIdx] ? `${name(1 - meIdx)} has picked — your move!` : 'Pick your move!';
-  }
   return s.turn === meIdx ? 'Your turn!' : `${name(s.turn)}’s turn…`;
 }
 
@@ -108,8 +98,8 @@ function playerBadge(g, i, meIdx) {
   const id = g.players[i];
   if (!id) return h('div', { class: 'player empty' }, h('span', { class: 'av', style: '--s:40px' }, '?'), h('small', {}, 'Waiting…'));
   const u = store.user(id);
-  const turn = g.status === 'playing' && g.kind !== 'rps' && g.state.turn === i;
-  const mark = g.kind === 'ttt' ? MARK[i] : g.kind === 'c4' ? h('i', { class: 'disc-dot', style: `background:${DISC[i]}` }) : g.state ? String(g.kind === 'darts' ? g.state.scores[i] : g.state.score[i]) : '';
+  const turn = g.status === 'playing' && g.state.turn === i;
+  const mark = g.kind === 'ttt' ? MARK[i] : h('i', { class: 'disc-dot', style: `background:${DISC[i]}` });
   return h('div', { class: `player${turn ? ' turn' : ''}${g.gone.includes(id) ? ' gone' : ''}` },
     avatarEl(u, 40),
     h('b', {}, i === meIdx ? 'You' : u?.firstName || '?'),
@@ -147,52 +137,6 @@ function c4Board(g, meIdx) {
   return h('div', { class: 'c4', style: canPlay ? `--hover:${DISC[meIdx]}` : '' }, ...cols);
 }
 
-function rpsBoard(g, meIdx) {
-  const s = g.state;
-  const key = `${g.id}:${s.rounds.length}`;
-  const mine = myPicks.get(key);
-  const last = s.rounds.at(-1);
-  const name = (i) => (i === meIdx ? 'You' : store.user(g.players[i])?.firstName || 'Opponent');
-  return h('div', { class: 'rps' },
-    h('div', { class: 'rps-score' }, h('b', {}, String(s.score[0])), h('span', {}, '–'), h('b', {}, String(s.score[1]))),
-    last ? h('div', { class: 'rps-last', key: s.rounds.length }, h('span', { class: 'big' }, RPS[last.picks[0]]), h('span', { class: 'vs' }, 'vs'), h('span', { class: 'big' }, RPS[last.picks[1]]),
-      h('small', {}, last.winner === null ? 'Tie round!' : `${name(last.winner)} won round ${s.rounds.length}`)) : h('div', { class: 'rps-last muted' }, 'First to 2 wins'),
-    meIdx >= 0 && g.status === 'playing' ? h('div', { class: 'rps-picks' }, ...Object.entries(RPS).map(([k, icon], i) => h('button', {
-      class: `rps-btn${mine === k ? ' chosen' : ''}`,
-      disabled: !!s.picked[meIdx],
-      'aria-label': `${k} (key ${RPS_KEYS[k]})`,
-      onClick: () => pickRps(g, k),
-    }, icon, h('small', {}, k), h('kbd', {}, `${RPS_KEYS[k]} / ${i + 1}`)))) : null,
-    meIdx >= 0 && g.status === 'playing' && !s.picked[meIdx] ? h('p', { class: 'small muted' }, '⌨️ Press R, P or S (or 1, 2, 3) to choose') : null);
-}
-
-const RPS_KEYS = { rock: 'R', paper: 'P', scissors: 'S' };
-const KEY_TO_PICK = { r: 'rock', p: 'paper', s: 'scissors', 1: 'rock', 2: 'paper', 3: 'scissors' };
-
-function pickRps(g, k) {
-  const meIdx = g.players.indexOf(store.me.id);
-  if (meIdx < 0 || g.status !== 'playing' || g.state.picked[meIdx]) return;
-  myPicks.set(`${g.id}:${g.state.rounds.length}`, k);
-  move(g, k);
-  redraw?.();
-}
-
-/** Keyboard shortcuts for Rock-Paper-Scissors while its table is on screen. */
-function onRpsKey(e) {
-  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
-  if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
-  const g = viewing && store.cols.games.get(viewing);
-  if (g?.kind === 'darts' && (e.key === ' ' || e.key === 'Enter') && !e.target.closest?.('button, a')) {
-    e.preventDefault();
-    throwDart(g);
-    return;
-  }
-  const pick = KEY_TO_PICK[e.key.toLowerCase()];
-  if (!pick || !g || g.kind !== 'rps') return;
-  e.preventDefault();
-  pickRps(g, pick);
-}
-
 function gameView(g) {
   const me = store.me.id;
   const meIdx = g.players.indexOf(me);
@@ -204,7 +148,7 @@ function gameView(g) {
     redraw();
   };
   const board = !g.state ? h('div', { class: 'waiting-dots' }, h('i'), h('i'), h('i'))
-    : g.kind === 'ttt' ? tttBoard(g, meIdx) : g.kind === 'c4' ? c4Board(g, meIdx) : g.kind === 'darts' ? dartsView(g, meIdx) : rpsBoard(g, meIdx);
+    : g.kind === 'ttt' ? tttBoard(g, meIdx) : c4Board(g, meIdx);
   const opponentGone = g.gone.length > 0;
   const iVoted = g.rematch.includes(me);
   return h('div', { class: `game-view gv-${g.kind}` },
@@ -233,8 +177,7 @@ export function openGames({ gameId, focus } = {}) {
     redraw?.();
     return;
   }
-  if (focus === 'darts') room.dartboard.shake();
-  else room.arcade.flash();
+  room.arcade.flash();
   sfx.arcade();
   openPanel({
     key: 'games',
@@ -265,11 +208,41 @@ export function openGames({ gameId, focus } = {}) {
         redraw();
       });
       panel.on('presence', () => redraw());
-      document.addEventListener('keydown', onRpsKey);
       panel.onCleanup(() => {
         redraw = null;
-        document.removeEventListener('keydown', onRpsKey);
       });
     },
   });
+}
+
+// ---------------------------------------------------------------- walk-outs
+// Nobody runs a server loop any more, so browsers tidy up after people who left: once
+// someone has been offline for a little while, their running games are forfeited and
+// their open tables closed.
+const GRACE = 20e3;
+export function initGames() {
+  const offlineSince = new Map();
+  const startedAt = Date.now();
+  const tried = new Set();
+  on('presence', ({ id, online }) => {
+    if (!id) return;
+    if (online) offlineSince.delete(id);
+    else offlineSince.set(id, Date.now());
+  });
+  setInterval(() => {
+    if (!store.ready) return;
+    const me = store.me.id;
+    const now = Date.now();
+    for (const g of store.list('games')) {
+      for (const who of g.players) {
+        if (who === me || g.gone.includes(who) || store.online.has(who)) continue;
+        if (now - (offlineSince.get(who) ?? startedAt) < GRACE) continue;
+        // The opponent ends a game; anyone may clear a deserted open table.
+        const key = `${g.id}:${who}:${g.status}`;
+        if (tried.has(key) || !(g.status === 'waiting' || g.players.includes(me))) continue;
+        tried.add(key);
+        act('game.abandon', { id: g.id, who }).catch(() => {});
+      }
+    }
+  }, 5e3);
 }

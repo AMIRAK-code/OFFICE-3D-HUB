@@ -1,5 +1,5 @@
 // Login: first name + surname identify you (same pair next time = same person).
-import { api, auth } from '../net.js';
+import { api } from '../net.js';
 import { h, $, avatarEl, pickFile, resizeImage, MONTHS } from '../util.js';
 import { unlockAudio, sfx } from '../audio.js';
 
@@ -32,7 +32,6 @@ export function showLogin(config) {
       submit.disabled = true;
       try {
         const res = await api.login({ firstName: first.value, lastName: last.value, passcode: pass?.value });
-        auth.set(res.token);
         sfx.chime();
         resolve(res);
       } catch (err) {

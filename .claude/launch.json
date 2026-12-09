@@ -6,6 +6,13 @@
       "runtimeExecutable": "node",
       "runtimeArgs": ["server/index.js"],
       "port": 3000
+    },
+    {
+      "name": "office-supabase",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["scripts/dev.mjs"],
+      "port": 3100,
+      "env": { "PORT": "3100" }
     }
   ]
 }

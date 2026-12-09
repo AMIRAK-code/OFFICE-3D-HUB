@@ -15,84 +15,66 @@ An interactive 3D office for your team. Everyone shows up as a live cursor with 
 | **📌 Request box** | Post requests publicly or anonymously and pin them to the wall as sticky notes. Others can +1 them and mark them done. Anonymous notes are never linked to a name, not even on the server. |
 | **💌 Sticker mail** | Send a sticker with a short message to a colleague. It flies onto their screen. |
 | **😀 Mood** | Set a mood emoji. It appears next to your cursor and in the people list. |
-| **🎵 Jukebox** | Five lo-fi tracks generated live in the browser. Everyone shares one player (anyone can play, pause or change track), but your own speaker is **always muted when you enter** until you click 🎧. |
 | **📍 Top Places** (window) | Share restaurants, cafés and shops with a Google Maps link or an address. Likes and comments. |
 | **📚 Book Club** (bookshelf) and **🎵 Music** (radio tab) | More recommendation lists, all with likes and comments. |
 | **📝 Text notes, 🗑️ trash can** | Write notes onto the wall; drag your stickers and notes into the trash can to delete them. |
-| **🎯 Darts** (left wall) | Two-player darts: 3 rounds of 3 darts, time the swaying crosshair. |
-| **🕹️ Game arcade** | Two-player Tic-Tac-Toe, Connect Four and Rock-Paper-Scissors. You can open a table or invite someone directly. |
+| **🕹️ Game arcade** | Two-player Tic-Tac-Toe and Connect Four. You can open a table or invite someone directly. |
 
 Other details: a working wall clock, a window whose sky follows the real time of day, a neon sign with your office name, and fairy lights. On phones you swipe sideways to look around the room.
 
-## Run it
+## How it's hosted
 
-You need [Node.js](https://nodejs.org) 20 or newer.
+There's no server to run. The page is static files on **Vercel**, and everything live runs on **Supabase**:
+
+| Piece | Where |
+| --- | --- |
+| The 3D page (`public/`) | Vercel, built with `npm run build` (copies three.js and supabase-js into `public/vendor/`) |
+| Every change (adding, moving, liking, games…) | The `office` Edge Function ([supabase/functions/office](supabase/functions/office)). The rules live in `logic.js`. |
+| Board data | Postgres, schema `office` ([migration](supabase/migrations)). It's not reachable through the public API. |
+| Avatars, stickers, photos | Storage bucket `uploads`, served at `/uploads/…` through a Vercel rewrite |
+| Live updates, cursors, who's online | Private Realtime channels, open only to signed-in members |
+
+### Sign-in
+
+Everyone enters their **name and surname** (case doesn't matter) plus the **office passcode**. Each browser gets an anonymous Supabase session that's linked to that person, so the same name and surname brings back the same account.
+
+### Settings (Supabase → Edge Functions → Secrets)
+
+| Secret | Default | Meaning |
+| --- | --- | --- |
+| `OFFICE_PASSCODE` | *(none: sign-in is closed)* | Shared passcode required at sign-in |
+| `OFFICE_NAME` | `Office Board` | Shown on the login screen, in the top bar and on the neon sign |
+| `OFFICE_ADMINS` | `Amir Akbari` | Comma-separated full names allowed to remove anyone's stickers and wall notes |
+| `OFFICE_OPEN` | — | Set to `1` to allow sign-in without a passcode |
+
+Also turn on **Authentication → Sign In / Providers → Allow anonymous sign-ins**.
+
+### Deploying
+
+- **Frontend:** import the GitHub repo in Vercel. `vercel.json` sets the build, the output folder and the `/uploads` rewrite. Then add your domain (a CNAME to Vercel).
+- **Backend:** deploy `supabase/functions/office` with JWT verification **off** (the function checks the session itself): `supabase functions deploy office --no-verify-jwt`. Apply `supabase/migrations` once.
+- `public/js/config.js` holds the project URL and the publishable key. Both are meant to be public.
+
+### Local preview
 
 ```bash
 npm install
-npm start
+npm run dev        # http://localhost:3000, talking to the real Supabase project
+npm test           # the board rules, against an in-memory database
 ```
 
-Open http://localhost:3000. Colleagues on the same network use the **Network** address printed in the terminal (for example `http://192.168.1.150:3000`).
+### Moving data from the old server
 
-### How sign-in works
+`scripts/import-data.mjs` uploads an old `data/` folder (`db.json` plus `uploads/`). It's safe to run twice. It only works while an import token is enabled in the database:
 
-Everyone enters their **name and surname**. That pair is your identity (it ignores upper/lower case). Enter the same name and surname next time and the office remembers you.
-
-Anyone who knows a colleague's name could sign in as them. If the board can be reached from outside your office network, also set an **office passcode** that everyone has to enter:
-
-```powershell
-# Windows PowerShell
-$env:OFFICE_PASSCODE = "choose-something"; $env:OFFICE_NAME = "Acme HQ"; npm start
+```sql
+insert into office.docs (col, id, data) values ('settings', 'import',
+  jsonb_build_object('id', 'import', 'tokenHash', '<sha256 of your token>', 'until', <epoch ms, e.g. now + 1h>));
+-- run: node scripts/import-data.mjs <token> data
+delete from office.docs where col = 'settings' and id = 'import';
 ```
 
-```bash
-# macOS / Linux
-OFFICE_PASSCODE=choose-something OFFICE_NAME="Acme HQ" npm start
-```
+### Free-plan limits to keep in mind
 
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `PORT` | `3000` | HTTP port |
-| `OFFICE_PASSCODE` | *(none)* | Shared passcode required at sign-in |
-| `OFFICE_ADMINS` | `Amir Akbari` | Comma-separated full names allowed to remove anyone's stickers and wall notes |
-| `OFFICE_NAME` | `Office Board` | Shown on the login screen, in the top bar and on the neon sign |
-| `DATA_DIR` | `./data` | Where the database and uploaded images are stored |
-
-## Data and backups
-
-All data is in `data/db.json`, and uploaded images are in `data/uploads/`. To back up the office, copy the `data` folder. To reset it, stop the server and delete the folder. Games in progress are kept in memory only.
-
-## Hosting
-
-The server keeps live connections open and writes to local disk, so it needs a long-running Node host with persistent storage. Good options:
-
-- a spare office machine
-- a small VM
-- Render, Railway or Fly.io with a mounted volume (point `DATA_DIR` at the volume)
-
-Purely serverless hosting will not keep the data.
-
-## Tips
-
-- **Preview the birthday party** at any time: open the Birthday board and click **✨ Preview a birthday party**.
-- Right-click your own sticker or note on the wall for rotate, resize, bring-to-front and delete.
-- Sound effects and music can be muted with the 🔊 button. Browsers only allow sound after your first click on the page.
-
-## Project layout
-
-```
-server/
-  index.js     Express app: login, uploads, static files
-  hub.js       Socket.IO realtime hub: presence, cursors, all board actions
-  games.js     Server-side rules for the mini games
-  db.js        JSON-file database (data/db.json)
-  uploads.js   Image upload validation
-public/
-  index.html, css/style.css
-  js/main.js           boot and wiring
-  js/net.js            socket, shared store, event bus
-  js/scene/            Three.js: core (camera, picking), room (all props), wall, fx
-  js/features/         radio/TV, basket, birthdays, requests, games, stickers, mail
-  js/ui/               HUD, panels/popovers/modals, login
-```
+- Realtime messages are metered (about 2 million a month on the free plan, counting every delivery). Cursors are sent about 7 times a second, and only while the pointer moves. That's fine for a small office, but a whole team waving cursors all day could get close.
+- Free Supabase projects pause after about a week with no activity. Opening the board keeps the project awake.
