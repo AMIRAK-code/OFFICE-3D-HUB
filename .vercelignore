@@ -1,0 +1,7 @@
+# Never upload local office data or big local-only folders to Vercel.
+data/
+marketing/
+node_modules/
+public/vendor/
+.claude/
+.env*

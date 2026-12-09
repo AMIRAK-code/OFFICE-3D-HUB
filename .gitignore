@@ -4,3 +4,5 @@ data/
 public/vendor/
 marketing/
 .vercel/
+.vercel
+.env*
